@@ -1,0 +1,6 @@
+# Replace YOUR_INSTALL_DIR with the absolute checkout/install directory.
+[mcp_servers.revit]
+command = 'C:\YOUR_INSTALL_DIR\runtime\node.exe'
+args = ['C:\YOUR_INSTALL_DIR\src\server.mjs']
+startup_timeout_sec = 30
+tool_timeout_sec = 360

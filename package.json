@@ -1,0 +1,22 @@
+{
+  "name": "revit-mcp-automation",
+  "version": "1.0.4",
+  "private": true,
+  "description": "On-demand isolated Revit 2020 workers, MCP dialog control, and resumable model operations for Windows.",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=24 <25" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ArchitectureWorld/revit-mcp-automation.git"
+  },
+  "scripts": {
+    "postinstall": "node scripts/Prepare-Runtime.mjs",
+    "start": "node src/server.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.30.0",
+    "mcp-server-for-revit": "1.0.0",
+    "zod": "3.25.76"
+  }
+}

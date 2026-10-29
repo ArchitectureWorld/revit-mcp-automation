@@ -1,0 +1,37 @@
+# Local settings, authentication and machine history
+/settings.json
+/state/
+/backups/
+/logs/
+/dialogs/
+/operations/
+/evidence/
+/.publication/
+/tests/
+/scripts/Test-DialogPolicy.ps1
+
+# Generated dependencies, runtime, add-in and test models
+/node_modules/
+/runtime/
+/addin/
+/fixtures/
+*.rvt
+*.rfa
+*.rte
+*.rft
+*.rws
+*.slog
+*.sqlite
+*.sqlite3
+*.db
+*.dll
+*.pdb
+*.exe
+*.zip
+*.log
+*.tmp
+__pycache__/
+.env
+.env.*
+.DS_Store
+Thumbs.db

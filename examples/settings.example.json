@@ -1,0 +1,6 @@
+{
+  "revitExe": "C:\\Program Files\\Autodesk\\Revit 2020\\Revit.exe",
+  "pluginDll": "C:\\Users\\YOUR_USER\\AppData\\Roaming\\Autodesk\\Revit\\Addins\\2020\\revit_mcp_plugin\\RevitMCPPlugin.dll",
+  "startupTimeoutMs": 300000,
+  "commandTimeoutMs": 120000
+}
