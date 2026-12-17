@@ -35,6 +35,28 @@ export class RevitBroker {
     this.validate(state);
     return this.#request(state, method, params);
   }
+  #selectionReads = new Map();
+  // Keep one read in flight per Revit main thread. A delayed external event
+  // must not build up a queue or make the next poll discard its reply.
+  async #readSelection(state, waitMs) {
+    const key = JSON.stringify([state.pid, state.session, state.startedUtc, state.port]);
+    let pending = this.#selectionReads.get(key);
+    if (!pending) {
+      pending = this.#request(state, 'automation_work_selection', {}, 18000).catch(() => null);
+      this.#selectionReads.set(key, pending);
+      pending.then(() => {
+        setTimeout(() => {
+          if (this.#selectionReads.get(key) === pending) this.#selectionReads.delete(key);
+        }, 3500).unref();
+      });
+    }
+    const timeout = new AbortController();
+    try {
+      const snapshot = await Promise.race([pending, abortableSleep(waitMs, undefined, {signal:timeout.signal})]);
+      if (snapshot !== undefined && this.#selectionReads.get(key) === pending) this.#selectionReads.delete(key);
+      return snapshot;
+    } finally { timeout.abort(); }
+  }
   // Interactive instances may be observed only through this fixed, read-only method.
   // They never enter the managed queue, launch logic, or command dispatcher.
   async workSelections() {
@@ -43,14 +65,21 @@ export class RevitBroker {
     const workers = names.filter(name => /^interactive-[1-9]\d*\.json$/.test(name))
       .map(name => ({file:path.join(dir,name), session:name.slice(0,-5)}));
     workers.push({file:path.join(this.root, 'state', 'managed.json')});
-    const frames = await Promise.all(workers.map(async ({file,session}) => {
+    const registered = await Promise.all(workers.map(async ({file,session}) => {
       try {
         const state = JSON.parse(await readFile(file, 'utf8'));
         if (state.managed !== !session || !Number.isInteger(state.pid) || state.pid<=0 ||
             !state.startedUtc || !state.session || !state.token || state.version!=='2020' ||
             !Number.isInteger(state.port) || state.port<1024 || state.port>65535 || state.port===8080 ||
             (session && (state.session!==session || session!=='interactive-'+state.pid)) || !alive(state.pid)) return;
-        const snapshot = await this.#request(state, 'automation_work_selection', {}, 1900);
+        return state;
+      } catch { return undefined; }
+    }));
+    const active = registered.filter(Boolean);
+    const frames = await Promise.all(active.map(async state => {
+      try {
+        const snapshot = await this.#readSelection(state, active.length > 1 ? 350 : 2500);
+        if (!snapshot) return;
         if (['pid','session','managed','version','startedUtc'].some(k=>snapshot[k]!==state[k])) return;
         const f = snapshot.frame;
         if (!f || f.schema!=='native-selection/1' || f.scope!=='element-ids' ||
