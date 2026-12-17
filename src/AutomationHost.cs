@@ -15,7 +15,7 @@ using Autodesk.Revit.UI.Events;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.1.1.0")]
 
 namespace RevitMcpAutomation
 {
@@ -29,6 +29,17 @@ namespace RevitMcpAutomation
         private TcpListener _listener;
         private volatile bool _running;
         private ExternalEvent _controlEvent;
+        private System.Windows.Threading.Dispatcher _dispatcher;
+        private int _wakePending;
+
+        private void WakeSelection()
+        {
+            // Never activate a window or access the Revit API outside its
+            // external event. At most one dispatcher pulse may be outstanding.
+            if (!_running || _dispatcher.HasShutdownStarted ||
+                Interlocked.Exchange(ref _wakePending, 1) != 0) return;
+            _dispatcher.BeginInvoke(new Action(() => Interlocked.Exchange(ref _wakePending, 0)));
+        }
         private readonly WorkSelection _selection = new WorkSelection();
         private JObject _lastDialog;
         private bool _dialogAwaitingIdle;
@@ -55,6 +66,7 @@ namespace RevitMcpAutomation
             _readyPath = Path.Combine(_root, "state", _managed ? "ready" : "interactive", _session + ".json");
             Directory.CreateDirectory(Path.GetDirectoryName(_readyPath));
             Directory.CreateDirectory(Path.Combine(_root, "logs"));
+            _dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
             _controlEvent = ExternalEvent.Create(new ControlHandler(this));
             if (_managed) {
                 Directory.CreateDirectory(Path.Combine(_root, "dialogs"));
@@ -210,6 +222,8 @@ namespace RevitMcpAutomation
                         id = request == null ? null : request["id"];
                         if (!String.Equals((string)envelope["token"], _token, StringComparison.Ordinal)) throw new UnauthorizedAccessException("Worker authentication failed.");
                         var method = (string)request["method"];
+                        if (!SelectionPolicy.Allows(_managed, method))
+                            throw new InvalidOperationException("Interactive Revit is read-only.");
                         JObject response;
                         if (method == "automation_transport_status")
                         {
@@ -224,8 +238,15 @@ namespace RevitMcpAutomation
                             var work = new ControlWork { Method = method, Parameters = request["params"] as JObject ?? new JObject() };
                             _controls.Enqueue(work);
                             var raised = _controlEvent.Raise();
-                            if (raised == ExternalEventRequest.Denied) throw new InvalidOperationException("Revit rejected the automation event.");
-                            if (!work.Done.Wait(120000)) { work.Cancelled = true; throw new TimeoutException("Revit main thread is busy; this control request was cancelled."); }
+                            if (raised == ExternalEventRequest.Denied || raised == ExternalEventRequest.TimedOut)
+                            {
+                                work.Cancelled = true;
+                                throw new InvalidOperationException("Revit rejected the automation event.");
+                            }
+                            bool completed = method == "automation_work_selection"
+                                ? SelectionPolicy.Wait(work.Done, WakeSelection, 15000)
+                                : work.Done.Wait(120000);
+                            if (!completed) { work.Cancelled = true; throw new TimeoutException("Revit main thread is busy; this control request was cancelled."); }
                             if (work.Error != null) throw work.Error;
                             response = new JObject { ["jsonrpc"] = "2.0", ["id"] = id, ["result"] = work.Result };
                         }

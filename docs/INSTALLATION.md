@@ -75,8 +75,8 @@ npm ci --no-audit --no-fund
 脚本从 `settings.json` 获取 Revit 和插件位置，并发现已安装 SDK 的 Roslyn 编译器。可用 `-CompilerPath`、`-FrameworkPath` 显式覆盖。输出：
 
 ```text
-addin/1.1.0/RevitMcpAutomation.dll
-addin/1.1.0/Newtonsoft.Json.dll
+addin/1.1.1/RevitMcpAutomation.dll
+addin/1.1.1/Newtonsoft.Json.dll
 ```
 
 输出不纳入 Git。不要覆盖已被运行中 Revit 加载的 DLL；升级应使用新的版本目录，并在 Revit 正常关闭后切换 manifest。

@@ -8,7 +8,7 @@
 
 Revit MCP Automation 是运行在 Windows 本机的 Revit 自动化层。它复用 [mcp-servers-for-revit](https://github.com/mcp-servers-for-revit/mcp-servers-for-revit) 的模型操作工具，补齐从“发起请求”到“Revit 就绪”、以及从“出现弹窗”到“取回操作结果”的流程。
 
-当前分支为 **1.1.0，注册 32 个 MCP 工具，其中 6 个为本项目新增**。1.0.4 已验证环境为 Windows x64、Revit 2020、Node.js 24.19.0，以及已安装的 Revit 2020 兼容命令插件。
+当前分支为 **1.1.1，注册 32 个 MCP 工具，其中 6 个为本项目新增**。1.0.4 已验证环境为 Windows x64、Revit 2020、Node.js 24.19.0，以及已安装的 Revit 2020 兼容命令插件。
 
 > 本仓库发布自动化层源码，不包含 Revit、授权组件、Revit API DLL、第三方命令插件二进制或项目模型。首次安装需要具备下文所列依赖。Revit 会打开正常桌面窗口，运行时需要 Windows 用户保持登录。
 

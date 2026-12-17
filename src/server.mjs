@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { registerTools } from '../node_modules/mcp-server-for-revit/build/tools/register.js';
 import { broker } from './runtime.mjs';
 
-const server = new McpServer({ name: 'revit-mcp-automation', version: '1.1.0' });
+const server = new McpServer({ name: 'revit-mcp-automation', version: '1.1.1' });
 const result = value => ({ content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] });
 await registerTools({ tool(name, description, schema, callback) {
   return server.tool(name, description, schema, async (args, extra) => {
