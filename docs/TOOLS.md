@@ -1,12 +1,13 @@
 # MCP 工具清单
 
-当前注册 31 个工具：本项目新增 5 个，复用上游 `mcp-server-for-revit@1.0.0` 的 26 个。准确输入 schema 以客户端的 `tools/list` 响应为准。工具成功注册不等于每一类模型操作都已在所有原生插件上验收。
+当前注册 32 个工具，其中本项目新增 6 个，复用上游 `mcp-server-for-revit@1.0.0` 的 26 个。准确输入 schema 以客户端的 `tools/list` 响应为准。工具成功注册不等于每一类模型操作都已在所有原生插件上验收。
 
 ## 本项目新增
 
 | 工具 | 主要输入 | 行为 |
 | --- | --- | --- |
 | `get_revit_automation_status` | 无 | 查询受管实例状态，不启动 Revit；可能返回当前模型、视图或弹窗阻塞状态 |
+| `get_revit_work_selections` | 无 | 只读查询当前用户已运行的受管和交互实例，不启动 Revit。每项返回当前文件名、匿名来源、时间、序号及本机元素编号，无法确认整件。失败的来源不返回帧 |
 | `open_revit_model` | `path`：本地 RVT/RFA 绝对路径 | 按需启动受管 Revit，打开并激活兼容模型 |
 | `get_revit_dialogs` | 无 | 独立读取受管实例的模态窗口、消息、按钮、快照和近期处理历史；没有受管实例时返回错误 |
 | `click_revit_dialog_button` | `dialog_handle`、`button_id`、`snapshot_hash`、`reason` | 校验当前身份和快照后点击实际观察到的按钮 |

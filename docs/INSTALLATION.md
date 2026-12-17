@@ -64,7 +64,7 @@ npm ci --no-audit --no-fund
 
 `npm ci` 的 `postinstall` 只适配**本仓库目录内**的两个上游 JS 文件：连接管理器改接本项目 Broker，C# 工具增加 `transactionMode` 转发。不修改原生插件或全局 npm 包；重新安装后会再次应用适配。
 
-锁定的 `better-sqlite3@11.10.0` 没有 Node 24 ABI 对应的 Windows x64 预编译发行文件，首次安装会尝试源码构建，需要上表的 C++ 工具、Python，以及可访问的 Node 官方头文件下载地址。网络中断会导致安装失败；应修复网络或预先准备对应版本的 Node headers，而不是删除存储工具。连接 MCP 后应检查 31 个工具是否完整注册。
+锁定的 `better-sqlite3@11.10.0` 没有 Node 24 ABI 对应的 Windows x64 预编译发行文件，首次安装会尝试源码构建，需要上表的 C++ 工具、Python，以及可访问的 Node 官方头文件下载地址。网络中断会导致安装失败；应修复网络或预先准备对应版本的 Node headers，而不是删除存储工具。连接 MCP 后应检查 32 个工具是否完整注册。
 
 ## 3. 构建宿主
 
@@ -75,8 +75,8 @@ npm ci --no-audit --no-fund
 脚本从 `settings.json` 获取 Revit 和插件位置，并发现已安装 SDK 的 Roslyn 编译器。可用 `-CompilerPath`、`-FrameworkPath` 显式覆盖。输出：
 
 ```text
-addin/1.0.4/RevitMcpAutomation.dll
-addin/1.0.4/Newtonsoft.Json.dll
+addin/1.1.0/RevitMcpAutomation.dll
+addin/1.1.0/Newtonsoft.Json.dll
 ```
 
 输出不纳入 Git。不要覆盖已被运行中 Revit 加载的 DLL；升级应使用新的版本目录，并在 Revit 正常关闭后切换 manifest。
@@ -98,7 +98,7 @@ Get-Process Revit -ErrorAction SilentlyContinue
 
 PowerShell 启动器隐藏运行，Revit 显示正常窗口。这里使用桌面任务是因为历史环境中从客户端继承的命令行环境直接启动曾卡在许可初始化，交互式任务通过了冷启动验证。这不绕过 Revit 许可，也不保证解决所有许可问题。
 
-此加载项注册适用于该用户后续打开的全部 Revit 2020 实例；Broker 只连接带受管身份的实例，自动弹窗规则仅挂接受管实例。它不是对手动实例“完全不加载程序集”的承诺。
+此加载项注册适用于该用户后续打开的全部 Revit 2020 实例；建模命令只连接受管实例，选集读取还包括已加载此插件的普通实例，自动弹窗规则仅挂接受管实例。它不是对手动实例“完全不加载程序集”的承诺。
 
 任务名和 manifest 名目前固定，同一 Windows 用户只部署一套本集成。不要从第二个 checkout 覆盖正在使用的安装。
 

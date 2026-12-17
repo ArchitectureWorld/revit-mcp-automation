@@ -15,7 +15,7 @@ using Autodesk.Revit.UI.Events;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
-[assembly: AssemblyVersion("1.0.4.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 
 namespace RevitMcpAutomation
 {
@@ -29,6 +29,7 @@ namespace RevitMcpAutomation
         private TcpListener _listener;
         private volatile bool _running;
         private ExternalEvent _controlEvent;
+        private readonly WorkSelection _selection = new WorkSelection();
         private JObject _lastDialog;
         private bool _dialogAwaitingIdle;
         private readonly ConcurrentQueue<ControlWork> _controls = new ConcurrentQueue<ControlWork>();
@@ -58,8 +59,8 @@ namespace RevitMcpAutomation
             if (_managed) {
                 Directory.CreateDirectory(Path.Combine(_root, "dialogs"));
                 application.DialogBoxShowing += OnDialog;
-                application.Idling += OnIdle;
             }
+            application.Idling += OnIdle;
             application.ControlledApplication.ApplicationInitialized += OnInitialized;
             Log("Startup registered; managed=" + _managed + "; PID=" + Process.GetCurrentProcess().Id);
             return Result.Succeeded;
@@ -154,6 +155,7 @@ namespace RevitMcpAutomation
 
         private void OnIdle(object sender, IdlingEventArgs args)
         {
+            if (_ui != null) _selection.Observe(_ui);
             if (!_dialogAwaitingIdle || _lastDialog == null) return;
             _dialogAwaitingIdle = false;
             _lastDialog["status"] = "closed";
@@ -247,6 +249,13 @@ namespace RevitMcpAutomation
         private JObject RunControl(UIApplication app, ControlWork work)
         {
             var doc = app.ActiveUIDocument == null ? null : app.ActiveUIDocument.Document;
+            if (work.Method == "automation_work_selection")
+                return new JObject {
+                    ["pid"] = Process.GetCurrentProcess().Id, ["session"] = _session,
+                    ["managed"] = _managed, ["version"] = app.Application.VersionNumber,
+                    ["startedUtc"] = Process.GetCurrentProcess().StartTime.ToUniversalTime().ToString("o"),
+                    ["frame"] = _selection.Read(app)
+                };
             if (work.Method == "automation_status")
                 return new JObject {
                     ["pid"] = Process.GetCurrentProcess().Id, ["session"] = _session, ["managed"] = _managed,
@@ -288,7 +297,8 @@ namespace RevitMcpAutomation
             if (_listener != null) _listener.Stop();
             if (_controlEvent != null) _controlEvent.Dispose();
             application.ControlledApplication.ApplicationInitialized -= OnInitialized;
-            if (_managed) { application.DialogBoxShowing -= OnDialog; application.Idling -= OnIdle; }
+            application.Idling -= OnIdle;
+            if (_managed) application.DialogBoxShowing -= OnDialog;
             if (_readyPath != null && File.Exists(_readyPath)) File.Delete(_readyPath);
             Log("Shutdown completed.");
             return Result.Succeeded;

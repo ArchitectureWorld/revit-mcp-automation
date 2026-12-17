@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { registerTools } from '../node_modules/mcp-server-for-revit/build/tools/register.js';
 import { broker } from './runtime.mjs';
 
-const server = new McpServer({ name: 'revit-mcp-automation', version: '1.0.4' });
+const server = new McpServer({ name: 'revit-mcp-automation', version: '1.1.0' });
 const result = value => ({ content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] });
 await registerTools({ tool(name, description, schema, callback) {
   return server.tool(name, description, schema, async (args, extra) => {
@@ -38,5 +38,9 @@ server.tool('get_revit_operation_result', 'Read the result of the original Revit
   operation_id: z.string(), wait_ms: z.number().min(0).max(30000).optional(),
 }, async ({ operation_id, wait_ms }) => {
   try { return result(await broker.operationResult(operation_id, wait_ms ?? 10000)); } catch (error) { return { ...result({ error: error.message }), isError: true }; }
+});
+server.tool('get_revit_work_selections', 'Read current local model element IDs from open Revit 2020 instances. No launch, edits or whole-element assertion. Interactive windows are read-only.', {}, async () => {
+  try { return result({ frames: await broker.workSelections() }); }
+  catch { return { ...result({ error: 'Selection sources unavailable' }), isError: true }; }
 });
 await server.connect(new StdioServerTransport());

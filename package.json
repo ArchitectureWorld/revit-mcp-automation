@@ -1,6 +1,6 @@
 {
   "name": "revit-mcp-automation",
-  "version": "1.0.4",
+  "version": "1.1.0",
   "private": true,
   "description": "On-demand isolated Revit 2020 workers, MCP dialog control, and resumable model operations for Windows.",
   "license": "MIT",

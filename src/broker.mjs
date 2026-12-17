@@ -1,6 +1,6 @@
 import net from 'node:net';
 import path from 'node:path';
-import { readFile, writeFile, mkdir, open, unlink, rename } from 'node:fs/promises';
+import { readdir, readFile, writeFile, mkdir, open, unlink, rename } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { randomUUID, randomBytes } from 'node:crypto';
 import { setTimeout as abortableSleep } from 'node:timers/promises';
@@ -33,7 +33,41 @@ export class RevitBroker {
   }
   async rpc(state, method, params = {}) {
     this.validate(state);
-    const settings = await this.settings();
+    return this.#request(state, method, params);
+  }
+  // Interactive instances may be observed only through this fixed, read-only method.
+  // They never enter the managed queue, launch logic, or command dispatcher.
+  async workSelections() {
+    const dir = path.join(this.root, 'state', 'interactive');
+    const names = await readdir(dir).catch(error => { if (missing(error)) return []; throw error; });
+    const workers = names.filter(name => /^interactive-[1-9]\d*\.json$/.test(name))
+      .map(name => ({file:path.join(dir,name), session:name.slice(0,-5)}));
+    workers.push({file:path.join(this.root, 'state', 'managed.json')});
+    const frames = await Promise.all(workers.map(async ({file,session}) => {
+      try {
+        const state = JSON.parse(await readFile(file, 'utf8'));
+        if (state.managed !== !session || !Number.isInteger(state.pid) || state.pid<=0 ||
+            !state.startedUtc || !state.session || !state.token || state.version!=='2020' ||
+            !Number.isInteger(state.port) || state.port<1024 || state.port>65535 || state.port===8080 ||
+            (session && (state.session!==session || session!=='interactive-'+state.pid)) || !alive(state.pid)) return;
+        const snapshot = await this.#request(state, 'automation_work_selection', {}, 1900);
+        if (['pid','session','managed','version','startedUtc'].some(k=>snapshot[k]!==state[k])) return;
+        const f = snapshot.frame;
+        if (!f || f.schema!=='native-selection/1' || f.scope!=='element-ids' ||
+            f.target?.appRef!=='revit' || !Array.isArray(f.ctx?.objectRefs) ||
+            f.ctx.objectRefs.length>200 || !f.ctx.objectRefs.every(x=>typeof x==='string' && /^[1-9]\d*$/.test(x)) ||
+            !Number.isSafeInteger(f.capturedAtMs) || Math.abs(Date.now()-f.capturedAtMs)>4000) return;
+        const {appRef,documentName,instanceRef,documentRef}=f.target;
+        if (documentName!==null && (typeof documentName!=='string' || path.win32.basename(documentName)!==documentName)) return;
+        return {schema:f.schema,scope:f.scope,sequence:f.sequence,capturedAtMs:f.capturedAtMs,
+          target:{appRef,documentName,instanceRef,documentRef},
+          ctx:{selectionRevision:f.ctx.selectionRevision,objectRefs:f.ctx.objectRefs}};
+      } catch { return undefined; }
+    }));
+    return frames.filter(Boolean);
+  }
+  async #request(state, method, params, timeout) {
+    const settings = timeout ? {} : await this.settings();
     const id = randomUUID();
     const payload = JSON.stringify({ token: state.token, request: { jsonrpc: '2.0', id, method, params } }) + '\n';
     if (Buffer.byteLength(payload) > 8 * 1024 * 1024) throw new Error('Request exceeds 8 MiB.');
@@ -47,7 +81,7 @@ export class RevitBroker {
         socket.destroy();
         if (error) reject(error); else resolve(value);
       };
-      socket.setTimeout(settings.commandTimeoutMs ?? 120000);
+      socket.setTimeout(timeout ?? settings.commandTimeoutMs ?? 120000);
       socket.on('connect', () => socket.write(payload));
       socket.on('error', error => finish(error));
       socket.on('timeout', () => finish(new Error('Revit did not respond before the command deadline; the command was not replayed.')));

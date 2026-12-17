@@ -4,7 +4,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $taskRoot = Split-Path -Parent $PSScriptRoot
-$taskOutput = Join-Path $taskRoot 'addin\1.0.4'
+$taskOutput = Join-Path $taskRoot 'addin\1.1.0'
 New-Item -ItemType Directory -Path $taskOutput -Force | Out-Null
 $taskSettings = Get-Content -LiteralPath (Join-Path $taskRoot 'settings.json') -Raw | ConvertFrom-Json
 $taskPlugin = Split-Path -Parent $taskSettings.pluginDll
@@ -19,7 +19,7 @@ $taskFramework = $FrameworkPath
 foreach ($taskReference in @($taskCompiler, (Join-Path $taskFramework 'mscorlib.dll'), (Join-Path $taskRevit 'RevitAPI.dll'), (Join-Path $taskRevit 'RevitAPIUI.dll'), (Join-Path $taskPlugin 'Newtonsoft.Json.dll'))) {
     if (-not (Test-Path -LiteralPath $taskReference -PathType Leaf)) { throw ('Build prerequisite not found: ' + $taskReference) }
 }
-& dotnet $taskCompiler /nologo /target:library /platform:x64 /optimize+ /nostdlib+ /langversion:latest /out:"$taskOutput\RevitMcpAutomation.dll" /reference:"$taskFramework\mscorlib.dll" /reference:"$taskFramework\System.dll" /reference:"$taskFramework\System.Core.dll" /reference:"$taskFramework\System.Xml.dll" /reference:"$taskRevit\RevitAPI.dll" /reference:"$taskRevit\RevitAPIUI.dll" /reference:"$taskPlugin\Newtonsoft.Json.dll" (Join-Path $taskRoot 'src\AutomationHost.cs') (Join-Path $taskRoot 'src\DialogPolicy.cs')
+& dotnet $taskCompiler /nologo /target:library /platform:x64 /optimize+ /nostdlib+ /langversion:latest /out:"$taskOutput\RevitMcpAutomation.dll" /reference:"$taskFramework\mscorlib.dll" /reference:"$taskFramework\System.dll" /reference:"$taskFramework\System.Core.dll" /reference:"$taskFramework\System.Xml.dll" /reference:"$taskRevit\RevitAPI.dll" /reference:"$taskRevit\RevitAPIUI.dll" /reference:"$taskPlugin\Newtonsoft.Json.dll" (Join-Path $taskRoot 'src\AutomationHost.cs') (Join-Path $taskRoot 'src\DialogPolicy.cs') (Join-Path $taskRoot 'src\WorkSelection.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Revit automation host compilation failed.' }
 Copy-Item -LiteralPath (Join-Path $taskPlugin 'Newtonsoft.Json.dll') -Destination $taskOutput -Force
 Get-Item -LiteralPath (Join-Path $taskOutput 'RevitMcpAutomation.dll') | Select-Object FullName,Length
