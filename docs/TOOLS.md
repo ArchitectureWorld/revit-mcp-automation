@@ -1,6 +1,6 @@
 # MCP 工具清单
 
-当前注册 32 个工具，其中本项目新增 6 个，复用上游 `mcp-server-for-revit@1.0.0` 的 26 个。准确输入 schema 以客户端的 `tools/list` 响应为准。工具成功注册不等于每一类模型操作都已在所有原生插件上验收。
+当前注册 47 个工具，其中本项目提供 21 个，复用上游 `mcp-server-for-revit@1.0.0` 的 26 个。准确输入 schema 以客户端的 `tools/list` 响应为准。工具成功注册不等于每一类模型操作都已在所有原生插件上验收。
 
 ## 本项目新增
 
@@ -12,6 +12,22 @@
 | `get_revit_dialogs` | 无 | 独立读取受管实例的模态窗口、消息、按钮、快照和近期处理历史；没有受管实例时返回错误 |
 | `click_revit_dialog_button` | `dialog_handle`、`button_id`、`snapshot_hash`、`reason` | 校验当前身份和快照后点击实际观察到的按钮 |
 | `get_revit_operation_result` | `operation_id`；可选 `wait_ms`：0–30000 | 读取原操作状态/结果，避免重新提交建模命令 |
+
+## H-IFC 与受管文档（15 个）
+
+先通过 `revit_list_sessions` 核实受管会话。受管实例状态包含当前及后台项目路径、项目 UID 和修改状态。用 `revit_bind_document` 的 pid、session、path、project_uid 绑定唯一业务 RVT，之后传返回的完整 binding。启动测试模型不能作为业务目标。人工窗口仅提供选择观察。
+
+| 工具 | 用途 |
+| --- | --- |
+| `hifc_get_capabilities`、`hifc_get_contract` | 按 pid 与 session 查询加载版本、普通或工业项目规则及字段 |
+| `hifc_scan_model`、`hifc_get_missing_fields` | 完整扫描后按 scan_id 分页读取覆盖情况、缺项和选项 |
+| `hifc_preview_changes`、`hifc_apply_changes` | 分开执行分类和赋值。先预览后按一次性 preview_id 确认，保存需指定 save |
+| `hifc_building_statistics`、`hifc_site_statistics` | 单体分层分项统计、总图指标与待核对项 |
+| `hifc_export_workbook`、`hifc_import_workbook` | 空白表导出及导入预览，支持 building_uid、level_mappings 和 selected_cells |
+| `hifc_export_ifc`、`hifc_verify_ifc` | 正式插件流程导出、当前文档及对应 IFC 回执核对 |
+| `hifc_sync_status` | 当前文档的本地同步与归档状态 |
+
+写入、IFC 导出和工作簿导出如超过约 15 秒，先返回运行状态和 operationId。用 `get_revit_operation_result` 传 operation_id 查询原操作。遇到 outcome_unknown 时需核对实际结果，避免重发命令。
 
 ## 上游模型查询与统计（8 个）
 

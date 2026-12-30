@@ -12,11 +12,12 @@ class SelectionPolicyTests
     static void Main()
     {
         foreach (var method in new[] { "automation_status", "automation_open_document",
-            "automation_shutdown", "other", null })
+            "automation_shutdown", "automation_hifc", "other", null })
             Check(!SelectionPolicy.Allows(false, method));
         Check(SelectionPolicy.Allows(false, "automation_work_selection"));
         Check(SelectionPolicy.Allows(false, "automation_transport_status"));
         Check(SelectionPolicy.Allows(true, "automation_open_document"));
+        Check(SelectionPolicy.Allows(true, "automation_hifc"));
         using (var done = new ManualResetEventSlim())
         {
             int wakes = 0;

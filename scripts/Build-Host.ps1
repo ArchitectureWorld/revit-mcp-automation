@@ -4,7 +4,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $taskRoot = Split-Path -Parent $PSScriptRoot
-$taskOutput = Join-Path $taskRoot 'addin\1.1.1'
+$taskOutput = Join-Path $taskRoot 'addin\1.2.0'
 New-Item -ItemType Directory -Path $taskOutput -Force | Out-Null
 $taskSettings = Get-Content -LiteralPath (Join-Path $taskRoot 'settings.json') -Raw | ConvertFrom-Json
 $taskPlugin = Split-Path -Parent $taskSettings.pluginDll

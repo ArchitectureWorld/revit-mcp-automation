@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $taskRoot = Split-Path -Parent $PSScriptRoot
-$taskAssembly = Join-Path $taskRoot 'addin\1.1.1\RevitMcpAutomation.dll'
+$taskAssembly = Join-Path $taskRoot 'addin\1.2.0\RevitMcpAutomation.dll'
 if (-not (Test-Path -LiteralPath $taskAssembly -PathType Leaf)) { throw 'Build the automation host before installing it.' }
 $taskAddins = Join-Path $env:APPDATA 'Autodesk\Revit\Addins\2020'
 $taskManifest = Join-Path $taskAddins 'zz.RevitMcpAutomation.addin'

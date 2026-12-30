@@ -15,7 +15,7 @@ using Autodesk.Revit.UI.Events;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
-[assembly: AssemblyVersion("1.1.1.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 
 namespace RevitMcpAutomation
 {
@@ -243,10 +243,15 @@ namespace RevitMcpAutomation
                                 work.Cancelled = true;
                                 throw new InvalidOperationException("Revit rejected the automation event.");
                             }
+                            bool longWrite = method == "automation_hifc" &&
+                                new[] { "apply", "export_ifc", "export_workbook" }.Contains((string)work.Parameters["command"]);
                             bool completed = method == "automation_work_selection"
                                 ? SelectionPolicy.Wait(work.Done, WakeSelection, 15000)
-                                : work.Done.Wait(120000);
-                            if (!completed) { work.Cancelled = true; throw new TimeoutException("Revit main thread is busy; this control request was cancelled."); }
+                                : method == "automation_hifc" || method == "automation_status"
+                                    ? SelectionPolicy.Wait(work.Done, WakeSelection, longWrite ? 1200000 : 120000)
+                                    : work.Done.Wait(120000);
+                            if (!completed) { work.Cancelled = true; throw new TimeoutException(longWrite ? "No final Revit result. Inspect the original write before retrying." :
+                                "Revit main thread is busy; this control request was cancelled."); }
                             if (work.Error != null) throw work.Error;
                             response = new JObject { ["jsonrpc"] = "2.0", ["id"] = id, ["result"] = work.Result };
                         }
@@ -277,12 +282,40 @@ namespace RevitMcpAutomation
                     ["startedUtc"] = Process.GetCurrentProcess().StartTime.ToUniversalTime().ToString("o"),
                     ["frame"] = _selection.Read(app)
                 };
+            if (work.Method == "automation_hifc")
+            {
+                if (!_managed || (string)work.Parameters["session"] != _session ||
+                    (int?)work.Parameters["pid"] != Process.GetCurrentProcess().Id)
+                    throw new InvalidOperationException("H-IFC requires the bound managed session.");
+                var command = (string)work.Parameters["command"];
+                if (command != "capabilities" && command != "contract")
+                {
+                    var fixture = Path.GetFullPath(Path.Combine(_root, "fixtures", "Automation-Test.rvt"));
+                    if (doc == null || String.Equals(doc.PathName, fixture, StringComparison.OrdinalIgnoreCase) ||
+                        app.Application.Documents.Cast<Document>().Any(d => !d.IsLinked && !d.IsFamilyDocument &&
+                            !d.Equals(doc) && !String.Equals(d.PathName, fixture, StringComparison.OrdinalIgnoreCase)))
+                        throw new InvalidOperationException("H-IFC requires one bound project in this managed instance.");
+                }
+                var plugin = AppDomain.CurrentDomain.GetAssemblies().SingleOrDefault(a => a.GetName().Name == "Hifc.V1.Revit");
+                var api = plugin?.GetType("Hifc.Revit.AutomationApi")?.GetMethod("Execute",
+                    BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(Document), typeof(string) }, null);
+                if (api == null) throw new InvalidOperationException("Load H-IFC 0.5.0 or later in this managed session.");
+                var request = work.Parameters.ToString(Formatting.None);
+                var reply = (string)api.Invoke(null, new object[] { doc, request });
+                return JObject.Parse(reply);
+            }
             if (work.Method == "automation_status")
                 return new JObject {
                     ["pid"] = Process.GetCurrentProcess().Id, ["session"] = _session, ["managed"] = _managed,
                     ["version"] = app.Application.VersionNumber,
                     ["documentTitle"] = doc == null ? null : doc.Title,
                     ["documentPath"] = doc == null ? null : doc.PathName,
+                    ["projectUniqueId"] = doc == null || doc.IsFamilyDocument ? null : doc.ProjectInformation.UniqueId,
+                    ["documents"] = new JArray(app.Application.Documents.Cast<Document>()
+                        .Where(d => !d.IsLinked && !d.IsFamilyDocument).Select(d => new JObject {
+                            ["path"] = d.PathName, ["projectUniqueId"] = d.ProjectInformation.UniqueId,
+                            ["isModified"] = d.IsModified, ["isReadOnly"] = d.IsReadOnly, ["active"] = d.Equals(doc)
+                        })),
                     ["isModified"] = doc != null && doc.IsModified,
                     ["viewName"] = app.ActiveUIDocument == null ? null : app.ActiveUIDocument.ActiveView.Name,
                     ["viewId"] = app.ActiveUIDocument == null ? -1 : app.ActiveUIDocument.ActiveView.Id.IntegerValue

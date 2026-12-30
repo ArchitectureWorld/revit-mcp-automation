@@ -3,8 +3,9 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { registerTools } from '../node_modules/mcp-server-for-revit/build/tools/register.js';
 import { broker } from './runtime.mjs';
+import { registerHifc } from './hifc.mjs';
 
-const server = new McpServer({ name: 'revit-mcp-automation', version: '1.1.1' });
+const server = new McpServer({ name: 'revit-mcp-automation', version: '1.2.0' });
 const result = value => ({ content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] });
 await registerTools({ tool(name, description, schema, callback) {
   return server.tool(name, description, schema, async (args, extra) => {
@@ -43,4 +44,5 @@ server.tool('get_revit_work_selections', 'Read current local model element IDs f
   try { return result({ frames: await broker.workSelections() }); }
   catch { return { ...result({ error: 'Selection sources unavailable' }), isError: true }; }
 });
+registerHifc(server, broker);
 await server.connect(new StdioServerTransport());

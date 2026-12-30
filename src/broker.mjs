@@ -15,6 +15,7 @@ export class RevitBroker {
     this.tail = Promise.resolve();
     this.dialogController = new RevitDialogs(this.root);
     this.operations = new Map();
+    this.hifcProgressMs = 15000;
     this.activeOperation = null;
   }
   async settings() {
@@ -33,7 +34,8 @@ export class RevitBroker {
   }
   async rpc(state, method, params = {}) {
     this.validate(state);
-    return this.#request(state, method, params);
+    const longWrite = method === 'automation_hifc' && ['apply','export_ifc','export_workbook'].includes(params.command);
+    return this.#request(state, method, params, longWrite ? 1210000 : undefined);
   }
   #selectionReads = new Map();
   // Keep one read in flight per Revit main thread. A delayed external event
@@ -59,7 +61,7 @@ export class RevitBroker {
   }
   // Interactive instances may be observed only through this fixed, read-only method.
   // They never enter the managed queue, launch logic, or command dispatcher.
-  async workSelections() {
+  async #registeredStates() {
     const dir = path.join(this.root, 'state', 'interactive');
     const names = await readdir(dir).catch(error => { if (missing(error)) return []; throw error; });
     const workers = names.filter(name => /^interactive-[1-9]\d*\.json$/.test(name))
@@ -75,7 +77,22 @@ export class RevitBroker {
         return state;
       } catch { return undefined; }
     }));
-    const active = registered.filter(Boolean);
+    return registered.filter(Boolean);
+  }
+  async listSessions() {
+    const sessions = await this.#registeredStates();
+    const observed = await Promise.all(sessions.map(async state => {
+      try {
+        if (state.managed) return { ...await this.status(), managed:true };
+        const info = await this.#request(state, 'automation_transport_status', {}, 2000);
+        if (!['pid','managed','session','version','startedUtc'].every(key => info[key] === state[key])) return;
+        return { pid:info.pid, version:info.version, managed:false, startedUtc:info.startedUtc, access:'selection-only' };
+      } catch { return { pid:state.pid, managed:state.managed, available:false }; }
+    }));
+    return observed.filter(Boolean);
+  }
+  async workSelections() {
+    const active = await this.#registeredStates();
     const frames = await Promise.all(active.map(async state => {
       try {
         const snapshot = await this.#readSelection(state, active.length > 1 ? 350 : 2500);
@@ -320,24 +337,51 @@ export class RevitBroker {
         await sleep(250);
       }
   }
-  sendCommand(method, params = {}) {
+  sendCommand(method, params = {}, expected = null) {
     if (this.activeOperation?.status === 'waiting_for_dialog') return Promise.reject(new Error('REVIT_DIALOG_PENDING:' + this.activeOperation.id));
     let resolveResult, rejectResult;
     const result = new Promise((resolve, reject) => { resolveResult = resolve; rejectResult = reject; });
     const run = async () => {
       const operation = { id: randomUUID(), method, status: 'running', startedUtc: new Date().toISOString() };
       const abort = new AbortController();
+      let progressTimer;
       try {
-        const state = await this.ensureWorker(); operation.pid = state.pid;
+        const bound = method === 'automation_hifc';
+        const state = bound ? await this.state() : await this.ensureWorker();
+        if (bound) {
+          if (!state || !expected || state.pid !== expected.pid || state.session !== expected.session || !alive(state.pid))
+            throw new Error('H-IFC session changed. Bind the current managed document again.');
+          this.validate(state);
+          const status = await this.verify(state);
+          if (expected.path && (status.documentPath?.toLowerCase() !== expected.path.toLowerCase() ||
+              status.projectUniqueId !== expected.project_uid))
+            throw new Error('H-IFC document changed. Bind the current document again.');
+          if (['apply','export_ifc','export_workbook'].includes(params.command)) {
+            operation.exposed = true;
+            operation.pid = state.pid;
+            await this.persistOperation(operation);
+          }
+        }
+        operation.pid = state.pid;
         this.activeOperation = operation; this.operations.set(operation.id, operation);
         this.monitorDialogs(state, operation, abort, rejectResult).catch(() => {});
+        if (bound && operation.exposed) {
+          progressTimer = setTimeout(() => {
+            if (operation.status === 'running') resolveResult({
+              ...this.operationSummary(operation),
+              instruction:'Query get_revit_operation_result with this operationId. Do not send the write again.'
+            });
+          }, this.hifcProgressMs);
+        }
         const native = await this.rpc(state, method, params);
         operation.status = native?.success === false ? 'failed' : 'completed'; operation.result = native;
-        resolveResult(native);
+        resolveResult(method === 'automation_hifc' ? { ...native, operationId:operation.id } : native);
       } catch (error) {
         operation.status = 'outcome_unknown'; operation.error = error.message;
+        if (operation.exposed) error.operationId = operation.id;
         rejectResult(error);
       } finally {
+        clearTimeout(progressTimer);
         abort.abort(); operation.finishedUtc = new Date().toISOString();
         if (this.activeOperation === operation) this.activeOperation = null;
         await this.persistOperation(operation);
